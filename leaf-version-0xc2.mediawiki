@@ -290,7 +290,10 @@ Upgraded nodes enforce the rules of this BIP. Non-upgraded nodes treat leaf vers
 
 ==Test Vectors==
 
-[TBD]
+The [[test-vectors/signature-message.json|signature message vectors]] use a published BIP 341 wallet fixture for the transaction and spent outputs.
+The cases use <code>SIGHASH_SINGLE | SIGHASH_ANYONECANPAY</code> and no annex. The selected true branch of <code>02cafe7563ab68ac</code> executes <code>OP_CODESEPARATOR</code> at opcode position 3 (byte offset 5).
+
+For each case, concatenate the hex-decoded <code>epochAndSigMsg</code> and <code>extension</code> fields and compute the <code>TapSighash</code> tagged hash. The cases vary the leaf version and <code>key_version</code> separately. The <code>key_version</code> values are illustrative serialization inputs.
 
 ==Acknowledgments==
 
