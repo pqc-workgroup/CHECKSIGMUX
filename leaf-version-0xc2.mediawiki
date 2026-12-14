@@ -235,7 +235,7 @@ Digital signature sizes vary widely. In some schemes the size of a signature is 
 
 The simplest approach is to have signatures remain atomic stack elements regardless of their size. However, by doing so, we introduce a risk of denial-of-service (DoS) attacks.
 
-Our main DoS concern with raising the stack element size limit is that someone could construct a script which repeatedly copies and hashes a large stack element to consume CPU on verifying nodes at relatively low cost. The spender only needs to pay for the script and the initial large stack element. For example, with <code>OP_DUP</code> unrestricted:
+Our main DoS concern with raising the stack element size limit is that someone could construct a script which repeatedly copies and operates on a large stack element to consume CPU and/or RAM on verifying nodes at relatively low cost. The spender only needs to pay for the script and the initial large stack element. For example, with <code>OP_DUP</code> unrestricted:
 
 <pre>
 <big_data> OP_DUP OP_RIPEMD160 OP_DROP OP_DUP OP_RIPEMD160 OP_DROP ...
@@ -254,7 +254,9 @@ The second invariant holds for every opcode in the existing Tapscript set withou
 
 <code>OP_IFDUP</code> is the one exception: it reads its input (to evaluate truth value), and leaves it on the stack. Because an all-zero element is false, an unrestricted <code>OP_IFDUP</code> would read 6000 bytes per one-byte opcode without copying anything. It is therefore restricted unconditionally, and the restriction is checked before the boolean evaluation so that the check itself does not perform the read.
 
-Under these invariants, the total work performed by all opcodes which read element contents is bounded by the total size of the witness and the script, and the work performed by sigops is bounded separately by the sigops budget. Validation cost is linear in bytes paid for. Validator memory is bounded by the same invariant: because large elements cannot be copied, the stack can never hold more large-element bytes than were paid for, and the 1000-element limit bounds the rest as in leaf version 0xc0. Hashing a 6000-byte element is permitted because it can happen at most once per paid-for copy. The worst-case hashing load is therefore unchanged from leaf version 0xc0.
+Validation cost is a linear function of bytes paid for, and under these invariants the worst-case slope of that function does not meaningfully change compared to leaf version 0xc0.
+
+Validator memory is bounded by the same invariant: because large elements cannot be copied, the stack can never hold more large-element bytes than were paid for, and the 1000-element limit bounds the rest as in leaf version 0xc0. Evaluating other opcodes on a 6000-byte element is permitted because it can happen at most once per paid-for copy. The worst-case hashing load is therefore unchanged from leaf version 0xc0.
 
 This restriction preserves the status quo for script authors. The new capabilities are that large stack elements may now be moved, compared, hashed, and verified. They may not be copied. One consequence is that a public key larger than 520 bytes cannot be checked against a hash and then used for verification; it must be pushed directly in the leaf script.
 
@@ -262,15 +264,15 @@ We accept this tradeoff in exchange for a simple bound on validation cost.
 
 ====Move-Only Opcodes Are Not Restricted====
 
-<code>OP_ROLL</code>, <code>OP_2ROT</code>, <code>OP_TOALTSTACK</code>, and <code>OP_FROMALTSTACK</code> relocate elements without reading or duplicating them. Consensus-wise they are moves and need no restriction.
+<code>OP_ROLL</code>, <code>OP_2ROT</code>, <code>OP_TOALTSTACK</code>, and <code>OP_FROMALTSTACK</code> relocate elements without reading or duplicating them. Moving elements can be done in constant time and so needs no size-dependent restriction.
 
-An implementation which copies on these opcodes incurs a cost proportional to element size. This remains linear in the bytes paid for by the spender and therefore does not create a new asymptotic denial-of-service vector. Copying memory is far cheaper than hashing, and implementations can avoid the cost entirely by moving the data instead to keep their cost independent of the increased stack element size limit.
+An implementation which copies on these opcodes incurs a cost proportional to element size. Implementations can reduce this cost by managing the stack with pointers, to keep their cost independent of the increased stack element size limit.
 
-We considered also restricting these four opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for three reasons. First, the worst case with a copying implementation is bounded and linear. Second, the fix is ~4 lines in Bitcoin Core, and interpreters in languages whose byte-vector types are passed by reference or moved by default already have it. Third, forbidding these opcodes on large elements would prevent wallets from reordering large witness items beyond the reach of <code>OP_SWAP</code> and <code>OP_ROT</code>, or holding a signature on the altstack across a conditional, which is a real cost to script authors for little gain. The restriction could still be added before activation should the implementation requirement prove impractical.
+We considered also restricting the move-only opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for two reasons. First, the worst case with a copying implementation is bounded and linear. Second, forbidding these opcodes on large elements would prevent wallets from reordering large witness items beyond the reach of <code>OP_SWAP</code> and <code>OP_ROT</code>, or holding a signature on the altstack across a conditional, which is a real cost to script authors for little gain.
 
 ====Forward Compatibility====
 
-The linearity argument depends on no opcode being able to create a large element except from paid-for bytes. Future opcodes which construct or transform elements (<code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, and similar) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions. To that end, [[bip-0347.mediawiki|BIP 347]] already fails <code>OP_CAT</code> when its output would exceed 520 bytes; future proposals which enable similar opcode semantics in leaf version 0xc2 are urged to adopt an equivalent rule.
+The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (<code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, and similar) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions. To that end, [[bip-0347.mediawiki|BIP 347]] already fails <code>OP_CAT</code> when its output would exceed 520 bytes; future proposals which enable similar opcode semantics in leaf version 0xc2 are urged to adopt an equivalent rule.
 
 ====Alternatives Considered====
 
