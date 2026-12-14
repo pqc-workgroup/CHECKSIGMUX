@@ -241,7 +241,7 @@ Our main DoS concern with raising the stack element size limit is that someone c
 <big_data> OP_DUP OP_RIPEMD160 OP_DROP OP_DUP OP_RIPEMD160 OP_DROP ...
 </pre>
 
-costs three bytes of script per hash of a 6000-byte element. Opcodes like <code>OP_RIPEMD160</code> are slow due to a lack of hardware acceleration. At a modest fee rate an attacker could force the entire network to run many thousands of RIPEMD-160 compressions in a single transaction. A full block of this pattern could force over 100 million RIPEMD-160 compressions, compared with ~12 million using 520-byte elements. Any opcode which copies an element (<code>OP_OVER</code>, <code>OP_2DUP</code>, <code>OP_PICK</code>, and so on) provides an equivalent loop. The amplification is proportional to the element size limit, so raising the limit from 520 to 6000 bytes makes this attack roughly 10x more costly for verifiers than it is today (in the worst case).
+This script costs three bytes per hash, plus a single 6000-byte element. Opcodes like <code>OP_RIPEMD160</code> are slow due to a lack of hardware acceleration. At a modest fee rate an attacker could force the entire network to run many thousands of RIPEMD-160 compressions in a single transaction. A full block of this pattern could force over 100 million RIPEMD-160 compressions, compared with ~12 million using 520-byte elements. Any opcode which copies an element (<code>OP_OVER</code>, <code>OP_2DUP</code>, <code>OP_PICK</code>, and so on) provides an equivalent loop. The amplification is proportional to the element size limit, so raising the limit from 520 to 6000 bytes makes this attack roughly 10x more costly for verifiers than it is today (in the worst case).
 
 ====Copying Opcodes Are Restricted====
 
