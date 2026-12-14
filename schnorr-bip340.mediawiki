@@ -3,7 +3,7 @@
   Layer: Consensus (soft fork)
   Title: Multi-Scheme Flag 0x02, BIP 340 Schnorr
   Authors: conduition <conduition@conduition.io>
-           Ethan Heilman <wwww@wwww.org>
+           Ethan Heilman <ethan.r.heilman@gmail.com>
            notmike <notmike@notmike.io>
   Status: Draft
   Type: Specification
