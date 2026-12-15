@@ -10,7 +10,7 @@
   Type: Specification
   Assigned: ?
   License: BSD-3-Clause
-  Version: 0.0.2
+  Version: 0.1.0
   Requires: 340, 341, 342
 </pre>
 
@@ -22,7 +22,7 @@ This BIP defines Tapscript CHECKSIG Multiplexer (CHECKSIGMUX) with leaf version 
 
 ==Motivation==
 
-Bitcoin's digital signatures currently rely on the computational hardness of the elliptic curve discrete logarithm problem (ECDLP) in the group of points on the secp256k1 elliptic curve. Threats to the hardness of this assumption would necessitate adding new signature schemes, but today this is a very hard problem.
+Bitcoin's digital signatures currently rely on the assumed computational hardness of the elliptic curve discrete logarithm problem (ECDLP) in the group of points on the secp256k1 elliptic curve. Threats to the validity of this assumption (or declining confidence in it) could necessitate adding new signature schemes in Bitcoin.
 
 Bitcoin signature verification is currently bound to digital signature schemes that depend on ECDLP remaining a hard problem. For example, Taproot ([[bip-0341.mediawiki|BIP341]]) key-path spends and script-path spends using leaf version 0xc0 rules ([[bip-0342.mediawiki|BIP 342]]), verify all signatures using the Schnorr signature verification algorithm ([[bip-0340.mediawiki|BIP 340]]). Legacy and SegWit v0 Bitcoin signature verifications are bound to ECDSA on secp256k1. This coupling has meant that introducing new digital signature schemes to Bitcoin has required a combination of new output types, new SegWit versions, and/or ad-hoc opcode redefinition. A more flexible architecture that decouples verification from any single scheme would make it easier to adopt new primitives in the future — whether for post-quantum security, efficiency, or other desirable properties — without proliferating special‑purpose script versions.
 
@@ -186,11 +186,11 @@ See "Design Rationale" for the resulting bounds on validation cost.
 
 ====Implementation Recommendations for Move-Only Opcodes====
 
-The opcodes <code>OP_ROLL</code>, <code>OP_2ROT</code>, <code>OP_TOALTSTACK</code>, and <code>OP_FROMALTSTACK</code> only relocate elements without reading their contents or creating additional copies at consensus level. They therefore do not amplify the amount of large-element data that must be processed. Still, some implementations do copy them.
+The opcodes <code>OP_TOALTSTACK</code>, <code>OP_FROMALTSTACK</code>, <code>OP_DROP</code>, <code>OP_2DROP</code>, <code>OP_NIP</code>, <code>OP_SWAP</code>, <code>OP_2SWAP</code>, <code>OP_ROT</code>, <code>OP_2ROT</code>, and <code>OP_ROLL</code> only relocate or discard elements. They never read element contents, and the consensus rules do not require them to copy anything. Some implementations nevertheless copy elements when executing some of these opcodes.
 
-Implementations SHOULD treat these opcodes as moves (relocations of the underlying data) rather than as copies of the element contents. This is not a consensus rule; it is necessary for implementations to maintain the validation cost bounds described in "Design Rationale". A copying implementation remains valid under the consensus rules of this BIP, but its worst-case validation time would scale with the element size limit, which is undesirable once the max stack element size is raised.
+Implementations SHOULD treat these opcodes as moves (relocations of the underlying data) rather than as copies of the element contents. This does not affect consensus validity, but the worst-case validation time of a copying implementation scales with the element size limit.
 
-The same behavior is already satisfied by default in languages whose byte-vector types are moved or passed by reference. In C++ implementations that currently copy, the change is localized (typically a few lines using move semantics or an equivalent rotate of the underlying buffers).
+This behavior is already the default in languages whose byte-vector types are moved or passed by reference. In C++ implementations that currently copy, the change is localized (typically a few lines using move semantics or an equivalent rotate of the underlying buffers).
 
 ===Sigops Budget===
 
@@ -250,7 +250,7 @@ Leaf version 0xc2 forbids copying any stack element larger than 520 bytes. Two i
 # Large elements only originate from paid-for bytes (the witness or a push opcode).
 # Every opcode which reads the contents of a large element also consumes it.
 
-The second invariant holds for every opcode in the existing Tapscript set without further restriction, except for <code>OP_IFDUP</code> (discussed below). Hashing opcodes, <code>OP_EQUAL</code>, <code>OP_VERIFY</code>, and the sigops pop their inputs from the stack. <code>OP_IF</code> and <code>OP_NOTIF</code> fail on inputs larger than one byte under MINIMALIF. Arithmetic opcodes and timelocks fail on inputs larger than four or five bytes. <code>OP_SIZE</code> is constant-time and does not read the contents. Every remaining opcode either moves, swaps, or drops elements without reading them.
+The second invariant holds for every opcode in the existing Tapscript set without further restriction, except for <code>OP_IFDUP</code> (discussed below). Hashing opcodes, <code>OP_EQUAL</code>, <code>OP_EQUALVERIFY</code>, <code>OP_VERIFY</code>, and the sigops pop their inputs from the stack. <code>OP_IF</code> and <code>OP_NOTIF</code> fail on inputs larger than one byte under MINIMALIF. Arithmetic opcodes and timelocks fail on inputs larger than four or five bytes. <code>OP_SIZE</code> is constant-time and does not read the contents. Every remaining opcode either relocates or discards elements without reading them, or does not access stack element contents at all.
 
 <code>OP_IFDUP</code> is the one exception: it reads its input (to evaluate truth value), and leaves it on the stack. Because an all-zero element is false, an unrestricted <code>OP_IFDUP</code> would read 6000 bytes per one-byte opcode without copying anything. It is therefore restricted unconditionally, and the restriction is checked before the boolean evaluation so that the check itself does not perform the read.
 
@@ -264,15 +264,13 @@ We accept this tradeoff in exchange for a simple bound on validation cost.
 
 ====Move-Only Opcodes Are Not Restricted====
 
-<code>OP_ROLL</code>, <code>OP_2ROT</code>, <code>OP_TOALTSTACK</code>, and <code>OP_FROMALTSTACK</code> relocate elements without reading or duplicating them. Moving elements can be done in constant time and so needs no size-dependent restriction.
+The opcodes listed in "Implementation Recommendations for Move-Only Opcodes" can be executed in constant time by moving the underlying data, so they need no size-dependent restriction. An implementation which copies on these opcodes incurs a cost proportional to element size. Copying memory is far cheaper than hashing, and implementations can avoid the cost entirely by managing the stack with pointers.
 
-An implementation which copies on these opcodes incurs a cost proportional to element size. Implementations can reduce this cost by managing the stack with pointers, to keep their cost independent of the increased stack element size limit.
-
-We considered also restricting the move-only opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for two reasons. First, the worst case with a copying implementation is bounded and linear. Second, forbidding these opcodes on large elements would prevent wallets from reordering large witness items beyond the reach of <code>OP_SWAP</code> and <code>OP_ROT</code>, or holding a signature on the altstack across a conditional, which is a real cost to script authors for little gain.
+We considered also restricting these opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for two reasons. First, the worst case with a copying implementation is bounded and linear, and consists of memory copies rather than hashing. Second, such a restriction would prevent scripts from discarding or reordering large elements, for example dropping an unused signature or holding a signature on the altstack across a conditional. Since Tapscript requires exactly one element to remain on the stack at the end of execution, this is a real cost to script authors for little gain.
 
 ====Forward Compatibility====
 
-The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (<code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, and similar) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions. To that end, [[bip-0347.mediawiki|BIP 347]] already fails <code>OP_CAT</code> when its output would exceed 520 bytes; future proposals which enable similar opcode semantics in leaf version 0xc2 are urged to adopt an equivalent rule.
+The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (e.g., <code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, and similar) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions. To that end, [[bip-0347.mediawiki|BIP 347]] already fails <code>OP_CAT</code> when its output would exceed 520 bytes; future proposals which enable similar opcode semantics in leaf version 0xc2 are urged to adopt an equivalent rule. More generally, any future opcode enabled in leaf version 0xc2 which reads the contents of a stack element should consume that element, fail on elements larger than 520 bytes, or otherwise be bounded by the bytes paid for.
 
 ====Alternatives Considered====
 
@@ -350,6 +348,7 @@ Thanks also to Gregory Sanders (instagibbs) for the opcode chart and to Portland
 
 ==Changelog==
 * '''0.1.0''' (2026-12-13): Restrict copying opcodes on stack elements larger than 520 bytes.
+* '''0.0.1''': Initial draft.
 
 ==Copyright==
 
