@@ -276,7 +276,7 @@ The performance rationale assumes that no opcode can create a large element exce
 
 * '''Hash caching and copy-on-write stack elements''' A node could memoise hash outputs per element and represent elements by reference, making copies and repeated hashes cheap. We rejected this as the basis of the safety argument: a content-keyed cache must read the content to compute its key, so it saves little unless elements can instead be identified by reference. Together these are an interpreter refactor for all script versions that would become a precondition for a consensus change. Consensus rules should bound worst-case cost on their own. Nevertheless, such optimizations may still be worthwhile independently.
 
-* '''Per-opcode resource budgets''' [[bip-0440.mediawiki|"varops"]] and/or an isolated signature stack are more general approaches to variable-cost opcodes and large signature witness elements. Both are out of scope for this proposal, which aims to add the ability to include new signature schemes in script with minimal change to the script system. They remain candidates for a future, broader revision.
+* '''Per-opcode resource budgets''' [[bip-0440.mediawiki|"varops"]] and/or an isolated signature stack are more general approaches to variable-cost opcodes and large signature witness elements. Both are out of scope for this proposal, which aims to add the ability to include new signature schemes in script with minimal change to the script system.
 
 ===Why Not Allow Chunked Signatures?===
 
