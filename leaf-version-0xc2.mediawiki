@@ -274,7 +274,7 @@ We considered also restricting these opcodes to elements of at most 520 bytes, w
 
 The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (e.g., <code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, etc.) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions.
 
-Because elements of up to 520 bytes may still be copied, an opcode capped only by the 6000-byte stack element limit lets a script amplify a small push. For example, an unrestricted <code>OP_CAT</code> would allow <code>&lt;500 bytes&gt; OP_DUP OP_DUP OP_CAT OP_OVER OP_CAT ...</code> to build a 6000-byte element from a single 500-byte push. Any such opcode enabled in leaf version 0xc2 must therefore fail if its output would exceed 520 bytes, independent of the stack element size limit raised by this BIP.
+Because elements of up to 520 bytes may still be copied, an opcode capped only by the 6000-byte stack element limit lets a script amplify a small push. For example, an unrestricted <code>OP_CAT</code> would allow <code><500 bytes> OP_DUP OP_DUP OP_CAT OP_OVER OP_CAT ...</code> to build a 6000-byte element from a single 500-byte push. Any such opcode enabled in leaf version 0xc2 must therefore fail if its output would exceed 520 bytes, independent of the stack element size limit raised by this BIP.
 
 In particular, [[bip-0347.mediawiki|BIP 347]] words its cap as the "maximum script element size" and checks <code>MAX_SCRIPT_ELEMENT_SIZE</code>, which is 6000 bytes in leaf version 0xc2, so a literal port of BIP 347 would not satisfy this requirement.
 
