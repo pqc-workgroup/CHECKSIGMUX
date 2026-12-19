@@ -184,6 +184,8 @@ No other opcodes are restricted. In particular, hashing opcodes, <code>OP_EQUAL<
 
 See "Design Rationale" for the resulting bounds on validation cost.
 
+The size restrictions above assume that no opcode can create a stack element larger than 520 bytes. Opcodes enabled in leaf version 0xc2 by future BIPs MUST NOT violate this assumption; see "Interaction with Future Opcodes" in the "Design Rationale".
+
 ====Implementation Recommendations for Move-Only Opcodes====
 
 The opcodes <code>OP_TOALTSTACK</code>, <code>OP_FROMALTSTACK</code>, <code>OP_DROP</code>, <code>OP_2DROP</code>, <code>OP_NIP</code>, <code>OP_SWAP</code>, <code>OP_2SWAP</code>, <code>OP_ROT</code>, <code>OP_2ROT</code>, and <code>OP_ROLL</code> only relocate or discard elements. They never read element contents, and the consensus rules do not require them to copy anything. Some implementations nevertheless copy elements when executing some of these opcodes.
@@ -268,9 +270,15 @@ The opcodes listed in "Implementation Recommendations for Move-Only Opcodes" can
 
 We considered also restricting these opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for two reasons. First, the worst case with a copying implementation is bounded and linear, and consists of memory copies rather than hashing. Second, such a restriction would prevent scripts from discarding or reordering large elements, for example dropping an unused signature or holding a signature on the altstack across a conditional. Since Tapscript requires exactly one element to remain on the stack at the end of execution, this is a real cost to script authors for little gain.
 
-====Forward Compatibility====
+====Interaction with Future Opcodes====
 
-The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (e.g., <code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, and similar) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions. To that end, [[bip-0347.mediawiki|BIP 347]] already fails <code>OP_CAT</code> when its output would exceed 520 bytes; future proposals which enable similar opcode semantics in leaf version 0xc2 are urged to adopt an equivalent rule. More generally, any future opcode enabled in leaf version 0xc2 which reads the contents of a stack element should consume that element, fail on elements larger than 520 bytes, or otherwise be bounded by the bytes paid for.
+The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (e.g., <code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, etc.) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions.
+
+Because elements of up to 520 bytes may still be copied, an opcode capped only by the 6000-byte stack element limit lets a script amplify a small push. For example, an unrestricted <code>OP_CAT</code> would allow <code>&lt;500 bytes&gt; OP_DUP OP_DUP OP_CAT OP_OVER OP_CAT ...</code> to build a 6000-byte element from a single 500-byte push. Any such opcode enabled in leaf version 0xc2 must therefore fail if its output would exceed 520 bytes, independent of the stack element size limit raised by this BIP.
+
+In particular, [[bip-0347.mediawiki|BIP 347]] words its cap as the "maximum script element size" and checks <code>MAX_SCRIPT_ELEMENT_SIZE</code>, which is 6000 bytes in leaf version 0xc2, so a literal port of BIP 347 would not satisfy this requirement.
+
+In general, any future opcode enabled in leaf version 0xc2 which reads the contents of a stack element should consume that element, fail on elements larger than 520 bytes, or otherwise be bounded by the bytes paid for.
 
 ====Alternatives Considered====
 
