@@ -10,7 +10,7 @@
   Type: Specification
   Assigned: ?
   License: BSD-3-Clause
-  Version: 0.0.1
+  Version: 0.1.0
   Requires: 340, 341, 342
 </pre>
 
@@ -18,13 +18,13 @@
 
 ===Abstract===
 
-This BIP defines Tapscript CHECKSIG Multiplexer (CHECKSIGMUX) with leaf version 0xc2, a dialect of Tapscript that enables scripts to verify signatures from an extensible collection of digital signature schemes by redefining Tapscript's signature verification opcodes (sigops). Public keys are prefixed in scripts with a one-byte scheme flag that identifies the signature scheme and the verification algorithm to use for signature operations involving that key. Signature verification against a public key prefixed by a reserved flag byte succeeds unconditionally, providing an upgrade path for other digital signature schemes in the future. Requirements are specified for future BIPs defining new candidate schemes. Importantly, leaf version 0xc2 also modifies resource limits relative to leaf version 0xc0, such as the maximum stack element size and the sigops budget accounting mechanism. A discussion of relevant trade-offs and justifications for these design choices is provided.
+This BIP defines Tapscript CHECKSIG Multiplexer (CHECKSIGMUX) with leaf version 0xc2, a dialect of Tapscript that enables scripts to verify signatures from an extensible collection of digital signature schemes by redefining Tapscript's signature verification opcodes (sigops). Public keys are prefixed in scripts with a one-byte scheme flag that identifies the signature scheme and the verification algorithm to use for signature operations involving that key. Signature verification against a public key prefixed by a reserved flag byte succeeds unconditionally, providing an upgrade path for other digital signature schemes in the future. Requirements are specified for future BIPs defining new candidate schemes. Importantly, leaf version 0xc2 places new restrictions on opcodes that would copy stack elements larger than 520 bytes and modifies resource limits relative to leaf version 0xc0, such as the maximum stack element size and the sigops budget accounting mechanism. A discussion of relevant trade-offs and justifications for these design choices is provided.
 
 ==Motivation==
 
-Bitcoin's digital signatures currently rely on the computational hardness of the elliptic curve discrete logarithm problem (ECDLP) in the group of points on the secp256k1 elliptic curve. Threats to the hardness of this assumption would necessitate adding new signature schemes, but today this is a very hard problem.
+Bitcoin's digital signatures currently rely on the assumed computational hardness of the elliptic curve discrete logarithm problem (ECDLP) in the group of points on the secp256k1 elliptic curve. Threats to the validity of this assumption (or declining confidence in it) could necessitate adding new signature schemes in Bitcoin.
 
-Bitcoin signature verification is currently bound to digital signature schemes that depend on ECDLP remaining a hard problem. For example, Taproot ([https://github.com/bitcoin/bips/blob/master/bip-0341.mediawiki BIP341]) key-path spends and script-path spends using leaf version 0xc0 rules ([https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki BIP 342]), verify all signatures using the Schnorr signature verification algorithm ([https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki BIP 340]). Legacy and SegWit v0 Bitcoin signature verifications are bound to ECDSA on secp256k1. This coupling has meant that introducing new digital signature schemes to Bitcoin has required a combination of new output types, new SegWit versions, and/or ad-hoc opcode redefinition. A more flexible architecture that decouples verification from any single scheme would make it easier to adopt new primitives in the future — whether for post-quantum security, efficiency, or other desirable properties — without proliferating special‑purpose script versions.
+Bitcoin signature verification is currently bound to digital signature schemes that depend on ECDLP remaining a hard problem. For example, Taproot ([[bip-0341.mediawiki|BIP341]]) key-path spends and script-path spends using leaf version 0xc0 rules ([[bip-0342.mediawiki|BIP 342]]), verify all signatures using the Schnorr signature verification algorithm ([[bip-0340.mediawiki|BIP 340]]). Legacy and SegWit v0 Bitcoin signature verifications are bound to ECDSA on secp256k1. This coupling has meant that introducing new digital signature schemes to Bitcoin has required a combination of new output types, new SegWit versions, and/or ad-hoc opcode redefinition. A more flexible architecture that decouples verification from any single scheme would make it easier to adopt new primitives in the future — whether for post-quantum security, efficiency, or other desirable properties — without proliferating special‑purpose script versions.
 
 Leaf version 0xc2 decouples the operation of signature verification from any particular digital signature scheme. Scripts commit to public keys that declare their scheme via a flag byte. The script interpreter uses this flag byte to determine the correct signature verification algorithm to apply to a given signature. The digital signature scheme for each flag byte is defined in a separate BIP, allowing the signature ecosystem to evolve without requiring changes to script system semantics.
 
@@ -40,9 +40,9 @@ Under Taproot (BIPs 341/342), script-path spends with unknown leaf versions succ
 
 Script validation under leaf version 0xc2 follows the rules for leaf version 0xc0 as specified in [[bip-0342.mediawiki|BIP 342]], except for the following modifications:
 
-# '''Applicability.''' These modified script validation rules apply to leaf version 0xc2 on any SegWit output supporting Tapscript including P2TR. For script validations using these modified rules, replace all references to leaf version 0xc0 in [[bip-0342.mediawiki|BIP 342]] with leaf version 0xc2. If the output type is not P2TR, references to [[bip-0341.mediawiki|BIP 341]] with the corresponding specification BIP for the enclosing output type. The enclosing output type spec must supply the script and initial stack for execution.
+# '''Applicability.''' These modified script validation rules apply to leaf version 0xc2 on any SegWit output supporting Tapscript including P2TR. For script validations using these modified rules, replace all references to leaf version 0xc0 in [[bip-0342.mediawiki|BIP 342]] with leaf version 0xc2. If the output type is not P2TR, replace references to [[bip-0341.mediawiki|BIP 341]] with the corresponding specification BIP for the enclosing output type. The enclosing output type spec must supply the script and initial stack for execution.
 # '''Signature opcode semantics.''' The rules in BIP 342's "Rules for signature opcodes" and "Signature validation" sections are replaced in their entirety by the rules in the "Signature Verification / Sigop Modifications" section of this BIP.
-# '''Resource limits.''' The maximum stack element size is raised from 520 bytes to 6000 bytes, and the sigops budget accounting mechanism is modified. These changes are specified in the "Resource Limits" section. All other resource limits of BIP 342, such as the 1000 item stack size limit, are unchanged.
+# '''Resource limits.''' The maximum stack element size is raised from 520 bytes to 6000 bytes, opcodes which copy stack elements are restricted from operating on elements larger than 520 bytes, and the sigops budget accounting mechanism is modified. These changes are specified in the "Resource Limits" section. All other resource limits of BIP 342, such as the 1000 item stack size limit, are unchanged.
 
 All other rules of BIP 342 — including the decoding of tapscripts, the <code>OP_SUCCESSx</code> opcodes, disabled opcodes, consensus-enforced MINIMALIF, and the script execution rules — apply verbatim.
 
@@ -163,9 +163,36 @@ Each signature scheme flag is considered "defined" once deployed by its activati
 
 ===Stack Element Size===
 
-Leaf version 0xc0 (BIP 342) limits stack elements to 520 bytes. Leaf version 0xc2 relaxes the limit on stack element size from 520 bytes to 6000 bytes. This is because some candidate signature schemes produce much larger signatures than BIP 340. Therefore, the new leaf version 0xc2 introduced in this BIP raises the 520-byte limit on stack element sizes so as to offer flexibility to support new signature schemes while mitigating denial-of-service risks (see "Design rationale" for discussion).
+Leaf version 0xc0 (BIP 342) limits stack elements to 520 bytes. Leaf version 0xc2 relaxes this limit to 6000 bytes. This is because some candidate signature schemes produce signatures much larger than BIP 340 Schnorr signatures. The new stack element size limit introduced here is intended to offer flexibility to support new signature schemes while mitigating denial-of-service (DoS) risks (see "Design Rationale" for discussion).
 
 This limit applies both to elements on the initial stack and to push opcodes within the script.
+
+====Restrictions on Copying Opcodes====
+
+To bound the validation cost of scripts containing large stack elements, leaf version 0xc2 restricts the opcodes which copy stack elements. Script execution MUST fail and terminate immediately if:
+
+{| class="wikitable"
+|-
+! Opcode !! Condition
+|-
+| <code>OP_DUP</code>, <code>OP_2DUP</code>, <code>OP_3DUP</code>, <code>OP_OVER</code>, <code>OP_2OVER</code>, <code>OP_TUCK</code>, <code>OP_PICK</code> || Any element the opcode would copy is larger than 520 bytes.
+|-
+| <code>OP_IFDUP</code> || The top element is larger than 520 bytes, regardless of its truth value. This check is performed before the element is evaluated as a boolean.
+|}
+
+No other opcodes are restricted. In particular, hashing opcodes, <code>OP_EQUAL</code>, <code>OP_EQUALVERIFY</code>, <code>OP_VERIFY</code>, and the sigops may now operate on elements of any size up to the 6000-byte limit, as may all opcodes which move, swap, or drop elements.
+
+See "Design Rationale" for the resulting bounds on validation cost.
+
+The size restrictions above assume that no opcode can create a stack element larger than 520 bytes. Opcodes enabled in leaf version 0xc2 by future BIPs MUST NOT violate this assumption; see "Interaction with Future Opcodes" in the "Design Rationale".
+
+====Implementation Recommendations for Move-Only Opcodes====
+
+The opcodes <code>OP_TOALTSTACK</code>, <code>OP_FROMALTSTACK</code>, <code>OP_DROP</code>, <code>OP_2DROP</code>, <code>OP_NIP</code>, <code>OP_SWAP</code>, <code>OP_2SWAP</code>, <code>OP_ROT</code>, <code>OP_2ROT</code>, and <code>OP_ROLL</code> only relocate or discard elements. They never read element contents, and the consensus rules do not require them to copy anything. Some implementations nevertheless copy elements when executing some of these opcodes.
+
+Implementations SHOULD treat these opcodes as moves (relocations of the underlying data) rather than as copies of the element contents. This does not affect consensus validity, but the worst-case validation time of a copying implementation scales with the element size limit.
+
+This behavior is already the default in languages whose byte-vector types are moved or passed by reference. In C++ implementations that currently copy, the change is localized (typically a few lines using move semantics or an equivalent rotate of the underlying buffers).
 
 ===Sigops Budget===
 
@@ -208,33 +235,56 @@ The security argument is straightforward: To modify the signature scheme used to
 
 Digital signature sizes vary widely. In some schemes the size of a signature is variable, rather than fixed. The signature size cannot always be statically determined from the public key alone. This presents a challenge when deploying new schemes on-chain because the legacy leaf version 0xc0 restricts stack elements to a maximum size of 520 bytes which some digital signatures may overrun. We could solve this problem in a number of ways.
 
-The simplest approach is to have signatures remain atomic stack elements regardless of their size. However, by doing so, we introduce several new problems and namely, the risk of denial-of-service (DoS) attacks.
+The simplest approach is to have signatures remain atomic stack elements regardless of their size. However, by doing so, we introduce a risk of denial-of-service (DoS) attacks.
 
-Our main DoS concern with raising the stack element size limit would be that someone could construct a script which duplicates and/or hashes a very large stack element many times to consume CPU and/or memory on verifying nodes at relatively low cost. The spender only needs to pay for the script and the initial large stack element. In particular, we identify three DoS attack vectors:
+Our main DoS concern with raising the stack element size limit is that someone could construct a script which repeatedly copies and operates on a large stack element to consume CPU and/or RAM on verifying nodes at relatively low cost. The spender only needs to pay for the script and the initial large stack element. For example, with <code>OP_DUP</code> unrestricted:
 
-* '''Memory exhaustion.''' Leaf version 0xc0 permits a stack of up to 1000 elements<ref>https://github.com/bitcoin/bips/blob/master/bip-0342.mediawiki#user-content-Resource_limits</ref>. At the current maximum stack element size of 520 bytes each, a maximum stack size is 520 KB. Allowing larger stack elements (or more of them) scales this resource requirement proportionally. If the maximum stack element size were raised to 6000 bytes the stack could theoretically grow to at most 6 MB of memory with a script like <code><big_data> OP_DUP OP_2DUP OP_3DUP OP_3DUP ... </code>. This memory consumption occurs since a naive implementation of <code>OP_DUP</code> simply duplicates raw bytes in memory.<ref>https://github.com/bitcoin/bitcoin/blob/4f348c2d730ce167d2918727aa2fdb6849182ab1/src/script/interpreter.cpp#L799</ref>
+<pre>
+<big_data> OP_DUP OP_RIPEMD160 OP_DROP OP_DUP OP_RIPEMD160 OP_DROP ...
+</pre>
 
-* '''CPU exhaustion.''' Opcodes like <code>OP_RIPEMD160</code> are extremely slow due to a lack of hardware acceleration for the RIPEMD-160 hash function. A script that repeatedly hashes a large element could force significant computation relative to the transaction fees paid, e.g., <code><big_data> OP_DUP OP_2DUP OP_3DUP OP_RIPEMD160 OP_DROP OP_RIPEMD160 OP_DROP ...</code>. Such a script could quickly consume a lot of CPU power on the verifying node, while the spender only has to pay for the cost of the large stack element as an up-front cost. Even at modest fee rates, an attacker could pay a few dollars in transaction fees to force the entire network to run hundreds of thousands of RIPEMD-160 compressions.
+This script costs three bytes per hash, plus a single 6000-byte element. Opcodes like <code>OP_RIPEMD160</code> are slow due to a lack of hardware acceleration. At a modest fee rate an attacker could force the entire network to run many thousands of RIPEMD-160 compressions in a single transaction. A full block of this pattern could force over 100 million RIPEMD-160 compressions, compared with ~12 million using 520-byte elements. Any opcode which copies an element (<code>OP_OVER</code>, <code>OP_2DUP</code>, <code>OP_PICK</code>, and so on) provides an equivalent loop. The amplification is proportional to the element size limit, so raising the limit from 520 to 6000 bytes makes this attack roughly 10x more costly for verifiers than it is today (in the worst case).
 
-* '''Hybrid attacks.''' An attacker could combine duplication and hashing to amplify both memory and CPU costs, e.g., <code><big_data> OP_DUP OP_2DUP OP_3DUP OP_3DUP OP_3DUP ... OP_RIPEMD160 OP_DROP OP_RIPEMD160 OP_DROP ...</code>.
+====Copying Opcodes Are Restricted====
 
-Mitigations exist, and we evaluated three potential solutions to the above attacks:
+Leaf version 0xc2 forbids copying any stack element larger than 520 bytes. Two invariants follow:
 
-# '''Opcode Restrictions'''. Forbid <code>DUP</code> opcodes and/or hash opcodes like <code>OP_RIPEMD160</code> from accepting stack elements larger than 520 bytes as input.
-# '''Hash caching.''' When verifying a transaction, a node maintains an evicting cache with a fixed max capacity, which maps hash function inputs to outputs. Repeated hashing of the same element hits the cache. This bounds CPU cost to at most one hash per unique element, per scriptable hash function (i.e., SHA1, SHA256, RIPEMD160)<ref>https://en.bitcoin.it/wiki/Script#Crypto</ref>. All further hash invocations on that input would hit the cache.
-# '''Pointers / Copy-on-write duplication.''' Node implementations can represent stack elements with pointers or other reference types. Then <code>OP_DUP</code> becomes O(1) rather than O(n), and so duplication of stack elements is cheap. Memory growth is bounded by unique element data, not stack depth. Care must be taken to avoid shared-pointer mutation or use-after-free.
+# Large elements only originate from paid-for bytes (the witness or a push opcode).
+# Every opcode which reads the contents of a large element also consumes it.
 
-Option (1) addresses both CPU and memory DoS attacks, and doesn't change the status quo from leaf version 0xc0. However, it would affect legitimate script authors' ability to work with some types of signatures on the stack the way they can with Schnorr / ECDSA today. It is unclear if use-cases exist for duplicating and/or hashing signatures in script.
+The second invariant holds for every opcode in the existing Tapscript set without further restriction, except for <code>OP_IFDUP</code> (discussed below). Hashing opcodes, <code>OP_EQUAL</code>, <code>OP_EQUALVERIFY</code>, <code>OP_VERIFY</code>, and the sigops pop their inputs from the stack. <code>OP_IF</code> and <code>OP_NOTIF</code> fail on inputs larger than one byte under MINIMALIF. Arithmetic opcodes and timelocks fail on inputs larger than four or five bytes. <code>OP_SIZE</code> is constant-time and does not read the contents. Every remaining opcode either relocates or discards elements without reading them, or does not access stack element contents at all.
 
-Options (2) and (3) are pure implementation changes, have no practical effect on script authors, and are arguably worth implementing independently of this proposal. Together, they address both CPU and memory DoS attacks. To circumvent the hash-cache mitigation, the attacker would either need to pay for the cost of distinct large inputs, or mutate an initial large stack element in script (without making it meaningfully smaller) to trigger a cache-miss, and force the verifier to recompute its hash. The former would be expensive, and the latter is not possible under the current Bitcoin scripting environment.
+<code>OP_IFDUP</code> is the one exception: it reads its input (to evaluate truth value), and leaves it on the stack. Because an all-zero element is false, an unrestricted <code>OP_IFDUP</code> would read 6000 bytes per one-byte opcode without copying anything. It is therefore restricted unconditionally, and the restriction is checked before the boolean evaluation so that the check itself does not perform the read.
 
-Note the attacker could implement a hash-chain in script, e.g. <code>OP_RIPEMD160 OP_RIPEMD160 OP_RIPEMD160 ... OP_RIPEMD160 OP_EQUAL</code>; each hash operation would indeed be a cache miss, but only the first hash operation would invoke the full 94 compressions. The rest operate on 20-byte digests.
+Validation cost is a linear function of bytes paid for, and under these invariants the worst-case slope of that function does not meaningfully change compared to leaf version 0xc0.
 
-These mitigations suffice so long as mutation opcodes (<code>OP_CAT</code>, <code>OP_XOR</code>, <code>OP_SUBSTR</code>, etc.) remain disabled. An attacker cannot create many distinct large elements cheaply and each distinct element must be paid for in witness weight.
+Validator memory is bounded by the same invariant: because large elements cannot be copied, the stack can never hold more large-element bytes than were paid for, and the 1000-element limit bounds the rest as in leaf version 0xc0. Evaluating other opcodes on a 6000-byte element is permitted because it can happen at most once per paid-for copy. The worst-case hashing load is therefore unchanged from leaf version 0xc0.
 
-However, note that if mutation opcodes are enabled in the future, then the caching and pointer mitigations may not suffice. Attackers could cheaply derive new large elements (e.g., appending a byte via <code>OP_CAT</code>), defeating the cache and requiring full re-hashing. Other specific restrictions on duplication and hashing opcodes may be necessary.
+This restriction preserves the status quo for script authors. The new capabilities are that large stack elements may now be moved, compared, hashed, and verified. They may not be copied. One consequence is that a public key larger than 520 bytes cannot be checked against a hash and then used for verification; it must be pushed directly in the leaf script.
 
-Thus, in possession of viable implementation-level mitigations (which are desirable to implement even before this proposal), we opt to relax the stack element size generally, and permit hashing/duplication opcodes to operate on any stack element up to the new limit of 6000 bytes.
+We accept this tradeoff in exchange for a simple bound on validation cost.
+
+====Move-Only Opcodes Are Not Restricted====
+
+The opcodes listed in "Implementation Recommendations for Move-Only Opcodes" can be executed in constant time by moving the underlying data, so they need no size-dependent restriction. An implementation which copies on these opcodes incurs a cost proportional to element size. Copying memory is far cheaper than hashing, and implementations can avoid the cost entirely by managing the stack with pointers.
+
+We considered also restricting these opcodes to elements of at most 520 bytes, which would bound the cost in consensus regardless of implementation. We did not, for two reasons. First, the worst case with a copying implementation is bounded and linear, and consists of memory copies rather than hashing. Second, such a restriction would prevent scripts from discarding or reordering large elements, for example dropping an unused signature or holding a signature on the altstack across a conditional. Since Tapscript requires exactly one element to remain on the stack at the end of execution, this is a real cost to script authors for little gain.
+
+====Interaction with Future Opcodes====
+
+The performance rationale assumes that no opcode can create a large element except from paid-for bytes. Future opcodes which construct or transform elements (e.g., <code>OP_CAT</code>, <code>OP_SUBSTR</code>, <code>OP_XOR</code>, etc.) would break the first invariant if enabled in leaf version 0xc2 without their own restrictions.
+
+Because elements of up to 520 bytes may still be copied, an opcode capped only by the 6000-byte stack element limit lets a script amplify a small push. For example, an unrestricted <code>OP_CAT</code> would allow <code><500 bytes> OP_DUP OP_DUP OP_CAT OP_OVER OP_CAT ...</code> to build a 6000-byte element from a single 500-byte push. Any such opcode enabled in leaf version 0xc2 must therefore fail if its output would exceed 520 bytes, independent of the stack element size limit raised by this BIP.
+
+In particular, [[bip-0347.mediawiki|BIP 347]] words its cap as the "maximum script element size" and checks <code>MAX_SCRIPT_ELEMENT_SIZE</code>, which is 6000 bytes in leaf version 0xc2, so a literal port of BIP 347 would not satisfy this requirement.
+
+In general, any future opcode enabled in leaf version 0xc2 which reads the contents of a stack element should consume that element, fail on elements larger than 520 bytes, or otherwise be bounded by the bytes paid for.
+
+====Alternatives Considered====
+
+* '''Hash caching and copy-on-write stack elements''' A node could memoise hash outputs per element and represent elements by reference, making copies and repeated hashes cheap. We rejected this as the basis of the safety argument: a content-keyed cache must read the content to compute its key, so it saves little unless elements can instead be identified by reference. Together these are an interpreter refactor for all script versions that would become a precondition for a consensus change. Consensus rules should bound worst-case cost on their own. Nevertheless, such optimizations may still be worthwhile independently.
+
+* '''Per-opcode resource budgets''' [[bip-0440.mediawiki|"varops"]] and/or an isolated signature stack are more general approaches to variable-cost opcodes and large signature witness elements. Both are out of scope for this proposal, which aims to add the ability to include new signature schemes in script with minimal change to the script system.
 
 ===Why Not Allow Chunked Signatures?===
 
@@ -257,7 +307,7 @@ Alternatively, and perhaps more attractively, we could explicitly provide sigop 
 
 ===Reserved Flags and Forward Compatibility===
 
-Reserved scheme flags cause signature verification to succeed unconditionally. This follows the precedent of unknown public key types in BIP 342, where signature checks against public keys that are not 32 bytes succeed unconditionally so that new public key types can be introduced via soft fork. As with BIP 342, this success applies only to the individual signature check: script execution continues, all other conditions in the script remain enforced, empty signatures still yield the same result as they would for a defined scheme (false for <code>OP_CHECKSIG</code>, script failure for <code>OP_CHECKSIGVERIFY</code>, and no counter increment for <code>OP_CHECKSIGADD</code>). In leaf version 0xc2 the sigops budget is <b>not</b> charged for non-empty signatures with reserved flag bytes.
+Reserved scheme flags cause signature verification to succeed unconditionally. This follows the precedent of unknown public key types in BIP 342, where signature checks against non-empty public keys that are not 32 bytes succeed unconditionally so that new public key types can be introduced via soft fork. As with BIP 342, this success applies only to the individual signature check: script execution continues, all other conditions in the script remain enforced, empty signatures still yield the same result as they would for a defined scheme (false for <code>OP_CHECKSIG</code>, script failure for <code>OP_CHECKSIGVERIFY</code>, and no counter increment for <code>OP_CHECKSIGADD</code>). In leaf version 0xc2 the sigops budget is <b>not</b> charged for non-empty signatures with reserved flag bytes.
 
 Reserved scheme bytes are strictly for future use and have provisional semantics. Their current behavior, including auto-success and sigops costs, must not be relied upon; a future BIP may redefine it. In particular, there is no cost applied to the sigops budget when verifying against a key with a reserved flag byte, but once defined, those verifications would then be subject to a non-zero cost. Scripts relying upon reserved scheme bytes could become invalid or behave differently after such an upgrade.
 
@@ -294,15 +344,19 @@ Upgraded nodes enforce the rules of this BIP. Non-upgraded nodes treat leaf vers
 
 ==Acknowledgments==
 
-Special thanks to Armin Sabouri, deadmanoz, José Airosa, and Mike Casey who reviewed the draft BIP and offered many useful suggestions.
+Special thanks to Armin Sabouri, deadmanoz, José Airosa, and jrakibi who reviewed the draft BIP and offered many useful suggestions.
 
-Thanks to PortlandHODL, for sharing the idea to select signature algorithms on a flag byte prefixing the public key.
+Thank you as well to Mike Casey who connected the P2MR and SHRINCS working groups, and who has been an advocate for quantum initiatives in Bitcoin.
+
+Thanks also to Gregory Sanders (instagibbs) for the opcode chart and to PortlandHODL and Hunter who helped to brainstorm initial ideas for flagging keys.
 
 ==Footnotes==
 
 <references/>
 
 ==Changelog==
+* '''0.1.0''' (2026-12-13): Restrict copying opcodes on stack elements larger than 520 bytes.
+* '''0.0.1''': Initial draft.
 
 ==Copyright==
 
