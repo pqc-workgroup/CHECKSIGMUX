@@ -355,7 +355,7 @@ Thanks also to Gregory Sanders (instagibbs) for the opcode chart and to Portland
 
 ==Changelog==
 * '''0.1.0''' (2026-12-13): Restrict copying opcodes on stack elements larger than 520 bytes.
-* '''0.0.1''': Initial draft.
+* '''0.0.1''': (2026-05-09) Initial draft.
 
 ==Copyright==
 
