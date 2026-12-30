@@ -4,7 +4,6 @@
   Title: CHECKSIG Multiplexer - Multiple signature schemes via a public key flag byte
   Authors: conduition <conduition@proton.me>
            Ethan Heilman <ethan.r.heilman@gmail.com>
-           Mikhail Kudinov <m.kudinov@tue.nl>
            notmike <notmike@notmike.io>
   Status: Draft
   Type: Specification
@@ -344,7 +343,7 @@ Upgraded nodes enforce the rules of this BIP. Non-upgraded nodes treat leaf vers
 
 ==Acknowledgments==
 
-Special thanks to Armin Sabouri, deadmanoz, José Airosa, and jrakibi who reviewed the draft BIP and offered many useful suggestions.
+Special thanks to Armin Sabouri, Ashish Patel, deadmanoz, José Airosa, jrakibi, and Mikhail Kudinov who reviewed the draft BIP and offered many useful suggestions.
 
 Thank you as well to Mike Casey who connected the P2MR and SHRINCS working groups, and who has been an advocate for quantum initiatives in Bitcoin.
 
